@@ -9,6 +9,7 @@
 // MP3 (dictarArchivo). En el registro: solo tiempos y cantidades, nunca el texto.
 
 import { registro, advertencia } from './registroVoz';
+import { darFormato, partirEnSalto, quitarAdelantado } from './FormatoDictado';
 
 const SR = typeof window !== 'undefined' ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : null;
 const IDIOMA = 'es-ES';
@@ -59,22 +60,13 @@ export function prepararDictadoNavegador(): Promise<boolean> {
   return instalando;
 }
 
-// Mayuscula inicial y punto final en cada frase
-function darFormato(texto: string): string {
-  const t = texto.trim();
-  if (!t) {
-    return '';
-  }
-  const conMayuscula = t.charAt(0).toUpperCase() + t.slice(1);
-  return /[.!?…]$/.test(conMayuscula) ? conMayuscula : `${conMayuscula}.`;
-}
-
 export class DictadoNavegador {
   private rec: any = null;
   private activo = false;
   private pista: MediaStreamTrack | undefined;
   private frases = 0;
   private provisorio = ''; // ultimo texto en gris todavia sin confirmar
+  private adelantado = ''; // lo de la frase en curso que ya entro al cuadro (un salto la cerro)
   private alTerminar: (() => void) | null = null;
   // Se cumple cuando el reconocedor termino del todo (ya entrego la ultima frase)
   readonly terminado = new Promise<void>(resolver => (this.alTerminar = resolver));
@@ -112,7 +104,8 @@ export class DictadoNavegador {
         if (resultado.isFinal) {
           if (i >= entregados) {
             entregados = i + 1;
-            const frase = darFormato(resultado[0].transcript);
+            const frase = quitarAdelantado(darFormato(resultado[0].transcript), this.adelantado);
+            this.adelantado = '';
             if (frase) {
               this.frases++;
               registro(`dictado del navegador: frase ${this.frases} (${frase.length} caracteres)`);
@@ -125,7 +118,13 @@ export class DictadoNavegador {
       }
       this.provisorio = parcial.trim();
       if (this.provisorio) {
-        this.onParcial(this.provisorio);
+        const { cerrado, abierto } = partirEnSalto(darFormato(this.provisorio));
+        const nuevo = quitarAdelantado(cerrado, this.adelantado);
+        if (nuevo) {
+          this.adelantado = cerrado;
+          this.onFrase(nuevo); // el salto cerro la frase: entra al cuadro sin esperar
+        }
+        this.onParcial(abierto);
       }
     };
 
@@ -145,11 +144,14 @@ export class DictadoNavegador {
       // Si la sesion termino con texto en gris sin confirmar, se confirma igual:
       // que no se pierda lo ultimo dicho
       if (this.provisorio) {
-        const frase = darFormato(this.provisorio);
+        const frase = quitarAdelantado(darFormato(this.provisorio), this.adelantado);
         this.provisorio = '';
-        this.frases++;
-        registro(`dictado del navegador: frase ${this.frases} confirmada al cerrar (${frase.length} caracteres)`);
-        this.onFrase(frase);
+        this.adelantado = '';
+        if (frase) {
+          this.frases++;
+          registro(`dictado del navegador: frase ${this.frases} confirmada al cerrar (${frase.length} caracteres)`);
+          this.onFrase(frase);
+        }
       }
       if (this.activo && !this.pista) {
         this.arrancar();

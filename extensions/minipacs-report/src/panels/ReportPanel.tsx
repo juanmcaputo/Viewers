@@ -12,6 +12,7 @@ import {
   instalacionEnCurso,
   prepararDictadoNavegador,
 } from '../services/DictadoNavegador';
+import { AYUDA_COMANDOS, unirAlTexto } from '../services/FormatoDictado';
 import { registro, fallo, detalleDeError } from '../services/registroVoz';
 
 // Largo maximo del informe (el contador de abajo a la derecha).
@@ -330,10 +331,10 @@ export default function ReportPanel({ reportService }) {
   // Agrega una frase confirmada al cuadro. La primera de cada dictado o archivo
   // empieza un parrafo nuevo; la frase queda en gris hasta la siguiente.
   function agregarFrase(frase: string, primera: { valor: boolean }) {
-    const separador = primera.valor ? '\n\n' : ' ';
+    const inicio = primera.valor;
     primera.valor = false;
     setFraseEnCurso(frase);
-    setTexto(anterior => (anterior ? `${anterior}${separador}${frase}` : frase).slice(0, MAX_CARACTERES));
+    setTexto(anterior => unirAlTexto(inicio && anterior ? `${anterior}\n\n` : anterior, frase).slice(0, MAX_CARACTERES));
   }
 
   // Dictado del navegador para el microfono y el MP3: lo provisorio al gris y cada
@@ -523,7 +524,7 @@ export default function ReportPanel({ reportService }) {
   }
 
   return (
-    <div className="flex h-full flex-col gap-3 p-4">
+    <div className="flex h-full flex-col gap-3 overflow-y-auto p-4">
       <h3 className="text-foreground text-lg">Informe médico</h3>
 
       {/* Los botones pasan a la linea de abajo si el panel es angosto */}
@@ -667,6 +668,37 @@ export default function ReportPanel({ reportService }) {
           {mensaje.texto}
         </p>
       )}
+
+      <details className="text-muted-foreground shrink-0 text-xs">
+        <summary className="cursor-pointer">Comandos de dictado</summary>
+        <p className="mt-2">
+          Dicte frases completas: el reconocimiento usa el contexto y las palabras sueltas pueden
+          perderse.
+        </p>
+        {AYUDA_COMANDOS.map(([titulo, comandos]) => (
+          <div
+            key={titulo}
+            className="mt-2"
+          >
+            <p className="text-foreground">{titulo}</p>
+            {comandos.map(([decir, escribe]) => (
+              <div
+                key={decir}
+                className="flex justify-between gap-2"
+              >
+                <span>{decir}</span>
+                <span className="text-foreground">{escribe}</span>
+              </div>
+            ))}
+          </div>
+        ))}
+        <p className="text-foreground mt-2">Ejemplos</p>
+        <p>Dice: "derrame leve coma sin fracturas punto"</p>
+        <p>Escribe: Derrame leve, sin fracturas.</p>
+        <p className="mt-1">Dice: "rodilla derecha dos puntos sin lesiones punto y aparte"</p>
+        <p>Escribe: Rodilla derecha: sin lesiones.</p>
+        <p className="mt-2">"literal" + comando: lo escribe como palabra. Ej.: "literal punto" escribe punto.</p>
+      </details>
     </div>
   );
 }
