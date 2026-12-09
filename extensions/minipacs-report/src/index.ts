@@ -4,6 +4,7 @@ import getSopClassHandlerModule from './getSopClassHandlerModule';
 import getViewportModule from './getViewportModule';
 import { prepararDictadoNavegador } from './services/DictadoNavegador';
 import { registro } from './services/registroVoz';
+import { ReportService } from './services/ReportService';
 
 const id = '@minipacs/extension-report';
 const version = '0.1.0';
@@ -21,7 +22,9 @@ export default {
   //    apretar Grabar voz / Cargar MP3 y Whisper ni se carga.
   //  - Navegador sin la API (Edge, Firefox, Chrome viejo): Whisper (y Silero) se
   //    preparan cuando el medico abre el panel de informe (ReportPanel.tsx).
-  preRegistration() {
+  preRegistration({ servicesManager }) {
+    // Un solo servicio de informes para el panel y el visor (editar, firmar, anular)
+    servicesManager.registerService(ReportService.REGISTRATION);
     prepararDictadoNavegador().then(listo => {
       registro(
         listo

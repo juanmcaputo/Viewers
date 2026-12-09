@@ -24,8 +24,12 @@ window.config = {
     '@ohif/mode-longitudinal': {
       // Manejador de nuestros informes (TID 2005) PRIMERO: OHIF prueba los
       // manejadores en orden; los SR que no son nuestros siguen al de OHIF.
+      // nota-de-rechazo: oculta de la lista los KO que deja dcm4chee al anular un informe.
       sopClassHandlers: {
-        $unshift: ['@minipacs/extension-report.sopClassHandlerModule.informe-tid2005'],
+        $unshift: [
+          '@minipacs/extension-report.sopClassHandlerModule.informe-tid2005',
+          '@minipacs/extension-report.sopClassHandlerModule.nota-de-rechazo',
+        ],
       },
       routes: {
         0: {

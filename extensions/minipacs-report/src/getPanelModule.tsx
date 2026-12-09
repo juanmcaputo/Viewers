@@ -1,9 +1,9 @@
 import React from 'react';
 import ReportPanel from './panels/ReportPanel';
-import { ReportService } from './services/ReportService';
 
-export default function getPanelModule({ servicesManager, extensionManager }) {
-  const reportService = new ReportService(servicesManager, extensionManager);
+export default function getPanelModule({ servicesManager }) {
+  // El mismo servicio que usa el visor de informes (registrado en index.ts)
+  const reportService = servicesManager.services.minipacsReportService;
 
   return [
     {
@@ -11,7 +11,12 @@ export default function getPanelModule({ servicesManager, extensionManager }) {
       iconName: 'clipboard',
       label: 'Informe médico',
 
-      component: () => <ReportPanel reportService={reportService} />,
+      component: () => (
+        <ReportPanel
+          reportService={reportService}
+          servicesManager={servicesManager}
+        />
+      ),
     },
   ];
 }

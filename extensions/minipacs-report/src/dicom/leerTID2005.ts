@@ -32,6 +32,24 @@ export function esInformeTID2005(instancia): boolean {
   return plantilla?.MappingResource === 'DCMR' && String(plantilla?.TemplateIdentifier) === '2005';
 }
 
+// Las secuencias pueden venir como lista, como objeto suelto o no venir
+const lista = x => (x == null ? [] : Array.isArray(x) ? x : [x]);
+
+// SOPInstanceUID de los informes que ESTE reemplaza (Predecessor Documents Sequence, 0040,A360)
+export function predecesoresDe(instancia): string[] {
+  const uids: string[] = [];
+  for (const estudio of lista(instancia?.PredecessorDocumentsSequence)) {
+    for (const serie of lista(estudio.ReferencedSeriesSequence)) {
+      for (const sop of lista(serie.ReferencedSOPSequence)) {
+        if (sop.ReferencedSOPInstanceUID) {
+          uids.push(sop.ReferencedSOPInstanceUID);
+        }
+      }
+    }
+  }
+  return uids;
+}
+
 // Igual que utils.formatPN de OHIF: "APELLIDO^Nombre" -> "APELLIDO, Nombre"
 function nombrePersona(valor): string {
   const v = primero(valor);
@@ -48,8 +66,14 @@ function fechaLocal(fecha?: string, hora?: string, offset?: string): string {
     return '-';
   }
   const h = (hora ?? '').padEnd(6, '0');
-  let ms = Date.UTC(+fecha.slice(0, 4), +fecha.slice(4, 6) - 1, +fecha.slice(6, 8),
-    +h.slice(0, 2), +h.slice(2, 4), +h.slice(4, 6));
+  let ms = Date.UTC(
+    +fecha.slice(0, 4),
+    +fecha.slice(4, 6) - 1,
+    +fecha.slice(6, 8),
+    +h.slice(0, 2),
+    +h.slice(2, 4),
+    +h.slice(4, 6)
+  );
   // La hora guardada esta en la zona "offset": se pasa a UTC
   const m = /^([+-])(\d{2})(\d{2})$/.exec(offset ?? '');
   if (m) {

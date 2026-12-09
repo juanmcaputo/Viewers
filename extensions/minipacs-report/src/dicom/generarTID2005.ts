@@ -41,11 +41,30 @@ export interface DatosEstudio {
   imagenes: ImagenReferencia[];
 }
 
+// El informe que esta version reemplaza (editar o firmar un borrador)
+export interface InformeAnterior {
+  StudyInstanceUID: string;
+  SeriesInstanceUID: string;
+  SOPInstanceUID: string;
+  SOPClassUID: string;
+}
+
 export interface DatosInforme {
   texto: string;
   estudio: DatosEstudio;
   medicoAutor: string; // APELLIDO^NOMBRE
+  // true: informe firmado (COMPLETE / FINAL / VERIFIED, con el medico que firma).
+  // false o ausente: borrador (PARTIAL / PRELIMINARY / UNVERIFIED), se puede editar o anular.
+  firmado?: boolean;
+  predecesor?: InformeAnterior;
+  // Titulo que pone el medico al guardar: va en SeriesDescription (lo que muestra la lista de series).
+  // El titulo interno del SR (TID 2005) es un codigo fijo y no admite texto libre.
+  titulo?: string;
 }
+
+// SeriesDescription es LO: hasta 64 caracteres
+export const LARGO_TITULO = 64;
+const TITULO_POR_DEFECTO = 'Informe Especialista';
 
 // Un item "HAS CONCEPT MOD" de tipo CODE (filas 2 a 5)
 const modificador = (concepto: Codigo, valor: Codigo) => ({
@@ -80,7 +99,31 @@ function evidencias(estudio: DatosEstudio) {
   ];
 }
 
-export function generarTID2005({ texto, estudio, medicoAutor }: DatosInforme) {
+// Predecessor Documents Sequence (0040,A360): "esta version reemplaza a aquella"
+function secuenciaPredecesor(p: InformeAnterior) {
+  return [
+    {
+      StudyInstanceUID: p.StudyInstanceUID,
+      ReferencedSeriesSequence: [
+        {
+          SeriesInstanceUID: p.SeriesInstanceUID,
+          ReferencedSOPSequence: [
+            { ReferencedSOPClassUID: p.SOPClassUID, ReferencedSOPInstanceUID: p.SOPInstanceUID },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
+export function generarTID2005({
+  texto,
+  estudio,
+  medicoAutor,
+  firmado = false,
+  predecesor,
+  titulo,
+}: DatosInforme) {
   texto = texto.trim();
   if (!texto) {
     throw new Error('El informe está vacío');
@@ -155,7 +198,7 @@ export function generarTID2005({ texto, estudio, medicoAutor }: DatosInforme) {
     Modality: 'SR',
     SeriesNumber: 900,
     InstanceNumber: 1,
-    SeriesDescription: 'Informe Especialista',
+    SeriesDescription: (titulo?.trim() || TITULO_POR_DEFECTO).slice(0, LARGO_TITULO),
     Manufacturer: 'MiniPACS',
     SeriesDate: fecha,
     SeriesTime: hora,
@@ -163,10 +206,23 @@ export function generarTID2005({ texto, estudio, medicoAutor }: DatosInforme) {
     ContentTime: hora,
     TimezoneOffsetFromUTC: '+0000',
 
-    // Estado: borrador sin firmar (por ahora)
-    CompletionFlag: 'COMPLETE',
-    VerificationFlag: 'UNVERIFIED',
-    PreliminaryFlag: 'PRELIMINARY',
+    // Estado: borrador (se puede editar o anular) o firmado (no se toca mas)
+    CompletionFlag: firmado ? 'COMPLETE' : 'PARTIAL',
+    VerificationFlag: firmado ? 'VERIFIED' : 'UNVERIFIED',
+    PreliminaryFlag: firmado ? 'FINAL' : 'PRELIMINARY',
+    // Con VERIFIED es obligatorio decir quien firmo y cuando. Verifying Organization es tipo 1
+    // (no puede ir vacio); el codigo de identificacion (matricula) es tipo 2: vacio por ahora.
+    ...(firmado && {
+      VerifyingObserverSequence: [
+        {
+          VerifyingObserverName: { Alphabetic: medicoAutor },
+          VerifyingOrganization: 'MiniPACS',
+          VerificationDateTime: `${fecha}${hora}+0000`,
+          VerifyingObserverIdentificationCodeSequence: [],
+        },
+      ],
+    }),
+    ...(predecesor && { PredecessorDocumentsSequence: secuenciaPredecesor(predecesor) }),
 
     // TID 2005 exige autor o verificador
     AuthorObserverSequence: [

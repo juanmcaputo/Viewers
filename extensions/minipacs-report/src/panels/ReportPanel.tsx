@@ -4,7 +4,12 @@ import { MicEnVivo } from '../services/MicEnVivo';
 import { DetectorVozEnVivo } from '../services/DetectorVozEnVivo';
 import { decodificarAudio } from '../services/AudioDecoder';
 import { detectarSegmentosDeVoz, obtenerModelo as obtenerSilero } from '../services/DetectorVoz';
-import { transcribirAudio, precargarModelo, suscribirEstado, EstadoDictado } from '../services/SpeechTranscriber';
+import {
+  transcribirAudio,
+  precargarModelo,
+  suscribirEstado,
+  EstadoDictado,
+} from '../services/SpeechTranscriber';
 import {
   DictadoNavegador,
   dictarArchivo,
@@ -14,6 +19,8 @@ import {
 } from '../services/DictadoNavegador';
 import { AYUDA_COMANDOS, unirAlTexto } from '../services/FormatoDictado';
 import { registro, fallo, detalleDeError } from '../services/registroVoz';
+import type { EstadoInformes } from '../services/ReportService';
+import { pedirTitulo } from '../dialogs/confirmaciones';
 
 // Largo maximo del informe (el contador de abajo a la derecha).
 const MAX_CARACTERES = 10000;
@@ -23,7 +30,11 @@ function mensajeDeError(err: unknown, porDefecto: string): string {
   const nombre = (err as { name?: string })?.name;
   // NotAllowedError / NotFoundError: getUserMedia. not-allowed / audio-capture /
   // language-not-supported: reconocimiento de voz del navegador
-  if (nombre === 'NotAllowedError' || nombre === 'not-allowed' || nombre === 'service-not-allowed') {
+  if (
+    nombre === 'NotAllowedError' ||
+    nombre === 'not-allowed' ||
+    nombre === 'service-not-allowed'
+  ) {
     return 'El navegador no dio permiso para usar el micrófono';
   }
   if (nombre === 'NotFoundError' || nombre === 'audio-capture') {
@@ -47,10 +58,42 @@ function mensajeDeError(err: unknown, porDefecto: string): string {
   return texto || porDefecto;
 }
 
-export default function ReportPanel({ reportService }) {
-
+export default function ReportPanel({ reportService, servicesManager }) {
   // Texto que escribe el médico
   const [texto, setTexto] = useState('');
+
+  // Editar un borrador (boton "Editar" del visor) y anulacion de la version vieja que quedo sin hacer
+  const [estadoInformes, setEstadoInformes] = useState<EstadoInformes>({
+    edicion: null,
+    anulacionPendiente: null,
+    reinicio: 0,
+  });
+  const edicion = estadoInformes.edicion;
+  const edicionRef = useRef(null);
+  // null hasta el primer aviso: el estado con el que se abre el panel no cuenta como reinicio
+  const reinicioRef = useRef<number | null>(null);
+  // Siempre apunta al "cancelar" del ultimo render (definido mas abajo)
+  const cancelarRef = useRef<() => void>(() => {});
+  useEffect(
+    () =>
+      reportService.suscribir((e: EstadoInformes) => {
+        setEstadoInformes(e);
+        // Al empezar a editar otro informe, se carga su texto en el cuadro
+        if (e.edicion && e.edicion.instancia !== edicionRef.current) {
+          setTexto(e.edicion.texto);
+          setMensaje(null);
+        }
+        edicionRef.current = e.edicion?.instancia ?? null;
+        // Se anulo o firmo un informe desde el visor: el panel vuelve a su estado original
+        // (lo mismo que el boton Cancelar: cuadro vacio, sin carteles ni mensajes)
+        const habiaReinicio = reinicioRef.current !== null && e.reinicio !== reinicioRef.current;
+        reinicioRef.current = e.reinicio; // antes de cancelar: cancelar vuelve a avisar al panel
+        if (habiaReinicio) {
+          cancelarRef.current();
+        }
+      }),
+    [reportService]
+  );
 
   // Mientras se envia: bloquea el panel (evita el doble clic)
   const [enviando, setEnviando] = useState(false);
@@ -97,7 +140,9 @@ export default function ReportPanel({ reportService }) {
   // "demorado": precalentando hace mas de 20 s, se deja dictar igual (SpeechTranscriber.ts)
   const preparando =
     motor === null ||
-    (motor === 'whisper' && !dictado?.demorado && (dictado?.fase === 'cargando' || dictado?.fase === 'precalentando'));
+    (motor === 'whisper' &&
+      !dictado?.demorado &&
+      (dictado?.fase === 'cargando' || dictado?.fase === 'precalentando'));
 
   // Whisper se carga recien aca (no al iniciar OHIF: competia con las imagenes del
   // visor). Con "esperarClic" (Chrome con modo local por instalar) no se carga.
@@ -107,7 +152,8 @@ export default function ReportPanel({ reportService }) {
     if (nuevo === 'whisper' && !esperarClic) {
       precargarModelo();
       // Silero (deteccion de voz) corre en la pagina: cuando el navegador esta libre
-      const cuandoEsteLibre = (window as any).requestIdleCallback || ((tarea: () => void) => setTimeout(tarea, 3000));
+      const cuandoEsteLibre =
+        (window as any).requestIdleCallback || ((tarea: () => void) => setTimeout(tarea, 3000));
       cuandoEsteLibre(() => obtenerSilero().catch(() => undefined), { timeout: 15000 });
     }
   }
@@ -164,7 +210,11 @@ export default function ReportPanel({ reportService }) {
   }, []);
 
   // Cancelar: borra el texto del cuadro (y corta una grabacion o audio en curso).
+  // Si se estaba editando un informe, tambien sale de la edicion (el informe queda como estaba).
   const cancelar = () => {
+    if (edicion) {
+      reportService.cancelarEdicion();
+    }
     solicitudRef.current++;
     micRef.current?.release();
     micRef.current = null;
@@ -179,18 +229,56 @@ export default function ReportPanel({ reportService }) {
     setEstadoAudio('');
     limpiarErrorAudio();
   };
+  cancelarRef.current = cancelar;
 
-  // Guardar y enviar: arma el DICOM SR (TID 2005) y lo manda al PACS.
-  // Es el UNICO que envia: grabar o cargar un MP3 solo escriben en el cuadro.
-  const guardarYEnviar = async () => {
+  // Guardar borrador / Guardar y firmar: arma el DICOM SR (TID 2005) y lo manda al PACS.
+  // Son los UNICOS que envian: grabar o cargar un MP3 solo escriben en el cuadro.
+  // Si se esta editando un borrador, la version nueva lo reemplaza y el viejo se anula.
+  const guardar = async (firmar: boolean) => {
+    // Titulo del informe (lo que se ve en la lista de series): viene sugerido y se puede cambiar
+    const titulo = await pedirTitulo(
+      servicesManager,
+      await reportService.tituloSugerido(firmar),
+      firmar
+    );
+    if (titulo === null) {
+      return;
+    }
     setEnviando(true);
     setMensaje(null);
+    const editando = !!edicion;
     try {
-      await reportService.guardarInforme(texto);
+      await reportService.guardarInforme(texto, { firmar, titulo });
       setTexto('');
-      setMensaje({ tipo: 'ok', texto: 'Informe enviado al PACS.' });
+      const que = firmar ? 'Informe firmado y enviado al PACS.' : 'Borrador enviado al PACS.';
+      setMensaje({ tipo: 'ok', texto: editando ? `${que} Reemplaza a la versión anterior.` : que });
     } catch (error) {
+      // La version nueva se guardo pero la vieja no se pudo anular: el texto ya esta en el PACS
+      if (error?.versionGuardada) {
+        setTexto('');
+      }
       setMensaje({ tipo: 'error', texto: error?.message || 'No se pudo enviar el informe.' });
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const cancelarEdicion = () => {
+    reportService.cancelarEdicion();
+    setTexto('');
+    setMensaje(null);
+  };
+
+  const reintentarAnulacion = async () => {
+    setEnviando(true);
+    try {
+      await reportService.reintentarAnulacion();
+      setMensaje({ tipo: 'ok', texto: 'Versión anterior anulada.' });
+    } catch (error) {
+      setMensaje({
+        tipo: 'error',
+        texto: `No se pudo anular la versión anterior: ${error?.message}`,
+      });
     } finally {
       setEnviando(false);
     }
@@ -267,7 +355,10 @@ export default function ReportPanel({ reportService }) {
 
       // Se agrega al final como parrafo nuevo, sin pisar lo que ya esta
       setTexto(anterior =>
-        (anterior.length ? `${anterior}\n\n${transcripcion}` : transcripcion).slice(0, MAX_CARACTERES)
+        (anterior.length ? `${anterior}\n\n${transcripcion}` : transcripcion).slice(
+          0,
+          MAX_CARACTERES
+        )
       );
       registro(`texto agregado al informe: ${transcripcion.length} caracteres`);
     } catch (err) {
@@ -334,13 +425,19 @@ export default function ReportPanel({ reportService }) {
     const inicio = primera.valor;
     primera.valor = false;
     setFraseEnCurso(frase);
-    setTexto(anterior => unirAlTexto(inicio && anterior ? `${anterior}\n\n` : anterior, frase).slice(0, MAX_CARACTERES));
+    setTexto(anterior =>
+      unirAlTexto(inicio && anterior ? `${anterior}\n\n` : anterior, frase).slice(0, MAX_CARACTERES)
+    );
   }
 
   // Dictado del navegador para el microfono y el MP3: lo provisorio al gris y cada
   // frase confirmada al cuadro. Si el castellano local dejo de estar disponible,
   // se pasa a Whisper.
-  function crearDictadoNavegador(solicitud: number, primera: { valor: boolean }, alTerminar: () => void) {
+  function crearDictadoNavegador(
+    solicitud: number,
+    primera: { valor: boolean },
+    alTerminar: () => void
+  ) {
     const vigente = () => solicitud === solicitudRef.current;
     return new DictadoNavegador(
       parcial => vigente() && setFraseEnCurso(parcial),
@@ -415,7 +512,9 @@ export default function ReportPanel({ reportService }) {
         setFraseEnCurso(parte); // queda visible hasta la proxima frase
         const separador = primera.valor ? '\n\n' : ' ';
         primera.valor = false;
-        setTexto(anterior => (anterior ? `${anterior}${separador}${parte}` : parte).slice(0, MAX_CARACTERES));
+        setTexto(anterior =>
+          (anterior ? `${anterior}${separador}${parte}` : parte).slice(0, MAX_CARACTERES)
+        );
       } catch (err) {
         if (solicitud === solicitudRef.current) {
           mostrarErrorAudio(err, 'No se pudo transcribir', 'frase en vivo');
@@ -580,32 +679,42 @@ export default function ReportPanel({ reportService }) {
             : `Preparando el dictado... ${dictado?.porcentaje ?? 0} %`}
         </p>
       )}
-      {preparando === false && motor === 'whisper' && dictado?.fase === 'precalentando' && dictado.demorado && (
-        <p className="text-muted-foreground text-xs">
-          Dictado casi listo: la primera frase puede demorar un poco más (se termina de preparar la placa de video)
-        </p>
-      )}
+      {preparando === false &&
+        motor === 'whisper' &&
+        dictado?.fase === 'precalentando' &&
+        dictado.demorado && (
+          <p className="text-muted-foreground text-xs">
+            Dictado casi listo: la primera frase puede demorar un poco más (se termina de preparar
+            la placa de video)
+          </p>
+        )}
       {motor === 'whisper' && instalable && !estadoAudio && !errorAudio && (
         <p className="text-muted-foreground text-xs">
-          Dictado listo: al apretar Grabar voz o Cargar MP3 se instala el castellano del navegador (solo la primera vez)
+          Dictado listo: al apretar Grabar voz o Cargar MP3 se instala el castellano del navegador
+          (solo la primera vez)
         </p>
       )}
       {motor === 'navegador' && !estadoAudio && !errorAudio && (
         <p className="text-muted-foreground text-xs">Dictado listo (navegador, en esta PC)</p>
       )}
-      {motor === 'whisper' && dictado?.fase === 'listo' && !estadoAudio && pendientes === 0 && dictado.perfil && (
-        <p className="text-muted-foreground text-xs">
-          Dictado listo ({dictado.perfil.modelo.replace('onnx-community/whisper-', '')},{' '}
-          {dictado.perfil.device === 'webgpu' ? 'placa de video' : 'procesador'})
-        </p>
-      )}
+      {motor === 'whisper' &&
+        dictado?.fase === 'listo' &&
+        !estadoAudio &&
+        pendientes === 0 &&
+        dictado.perfil && (
+          <p className="text-muted-foreground text-xs">
+            Dictado listo ({dictado.perfil.modelo.replace('onnx-community/whisper-', '')},{' '}
+            {dictado.perfil.device === 'webgpu' ? 'placa de video' : 'procesador'})
+          </p>
+        )}
       {(estadoAudio || pendientes > 0) && (
         <p
           role="status"
           className="text-muted-foreground text-sm"
         >
           {estadoAudio}
-          {pendientes > 0 && ` Transcribiendo (${pendientes} ${pendientes === 1 ? 'frase' : 'frases'})...`}
+          {pendientes > 0 &&
+            ` Transcribiendo (${pendientes} ${pendientes === 1 ? 'frase' : 'frases'})...`}
         </p>
       )}
       {errorAudio && (
@@ -619,6 +728,39 @@ export default function ReportPanel({ reportService }) {
               Detalle técnico: {detalleAudio}
             </p>
           )}
+        </div>
+      )}
+
+      {edicion && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded border border-yellow-500 p-2 text-sm text-yellow-500"
+        >
+          <span>Editando el informe del {edicion.fecha}. Al guardar, reemplaza a esa versión.</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={cancelarEdicion}
+            disabled={enviando}
+          >
+            Cancelar edición
+          </Button>
+        </div>
+      )}
+      {estadoInformes.anulacionPendiente && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded border border-red-500 p-2 text-sm text-red-500"
+        >
+          <span>Quedó sin anular la versión anterior de un informe (se ve como REEMPLAZADA).</span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={reintentarAnulacion}
+            disabled={enviando}
+          >
+            Reintentar anulación
+          </Button>
         </div>
       )}
 
@@ -655,11 +797,22 @@ export default function ReportPanel({ reportService }) {
           Cancelar
         </Button>
         <Button
-          variant="default"
-          onClick={guardarYEnviar}
-          disabled={enviando || adjuntando || grabando || procesando || pendientes > 0 || !texto.trim()}
+          variant="secondary"
+          onClick={() => guardar(false)}
+          disabled={
+            enviando || adjuntando || grabando || procesando || pendientes > 0 || !texto.trim()
+          }
         >
-          {enviando ? 'Enviando...' : 'Guardar y enviar'}
+          {enviando ? 'Enviando...' : 'Guardar borrador'}
+        </Button>
+        <Button
+          variant="default"
+          onClick={() => guardar(true)}
+          disabled={
+            enviando || adjuntando || grabando || procesando || pendientes > 0 || !texto.trim()
+          }
+        >
+          Guardar y firmar
         </Button>
       </div>
 
@@ -697,7 +850,9 @@ export default function ReportPanel({ reportService }) {
         <p>Escribe: Derrame leve, sin fracturas.</p>
         <p className="mt-1">Dice: "rodilla derecha dos puntos sin lesiones punto y aparte"</p>
         <p>Escribe: Rodilla derecha: sin lesiones.</p>
-        <p className="mt-2">"literal" + comando: lo escribe como palabra. Ej.: "literal punto" escribe punto.</p>
+        <p className="mt-2">
+          "literal" + comando: lo escribe como palabra. Ej.: "literal punto" escribe punto.
+        </p>
       </details>
     </div>
   );
