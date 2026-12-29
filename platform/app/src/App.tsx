@@ -35,6 +35,7 @@ import createRoutes from './routes';
 import appInit from './appInit.js';
 import OpenIdConnectRoutes from './utils/OpenIdConnectRoutes';
 import './App.css';
+import './tecnopacs-violeta.css'; // paleta violeta TecnoPACS (Documentacion/Mejoras-cambios-OHIF/Paleta-violeta)
 
 let commandsManager: CommandsManager,
   extensionManager: ExtensionManager,

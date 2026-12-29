@@ -6,7 +6,12 @@ module.exports = {
   // ...(process.env.NODE_ENV === 'development' && {
   //   safelist: [{ pattern: /.*/ }],
   // }),
-  presets: [require('../ui/tailwind.config.js'), require('../ui-next/tailwind.config.js')],
+  // El ultimo preset gana: tecnopacs.tailwind.js pisa solo los colores que nombra (paleta violeta)
+  presets: [
+    require('../ui/tailwind.config.js'),
+    require('../ui-next/tailwind.config.js'),
+    require('./tecnopacs.tailwind.js'),
+  ],
   content: [
     './src/**/*.{jsx,js,ts,tsx, css}',
     '../../extensions/**/*.{jsx,js,ts,tsx, css}',

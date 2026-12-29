@@ -5,6 +5,22 @@
 
 window.config = {
   routerBasename: '/',
+  // Logo RecaPACS arriba a la izquierda (en lugar del de OHIF). Archivo: public/assets/minipacs/.
+  // RecaPacs-logo-header.png = copia recortada y con fondo transparente de RecaPacs-Icono.png.
+  // Click: vuelve a la lista de estudios.
+  whiteLabeling: {
+    createLogoComponentFn: function (React) {
+      return React.createElement(
+        'a',
+        { href: '/', target: '_self', title: 'RecaPACS' },
+        React.createElement('img', {
+          src: '/assets/minipacs/RecaPacs-logo-header.png',
+          alt: 'RecaPACS',
+          style: { height: '26px', width: 'auto', display: 'block' },
+        })
+      );
+    },
+  },
   extensions: [],
   modes: [],
   showStudyList: true,

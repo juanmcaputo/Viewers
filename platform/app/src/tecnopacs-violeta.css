@@ -1,0 +1,100 @@
+/*
+ * Paleta violeta TecnoPACS (variables de las pantallas nuevas, ui-next).
+ *
+ * Pisa SOLO las variables que aparecen aca; las demas quedan con el valor de
+ * platform/ui-next/src/tailwind.css (:root). Formato: "tono saturacion% luz%" (HSL).
+ *
+ * Selector html:root (mas fuerte que :root): gana siempre, sin importar si
+ * este archivo se carga antes o despues de tailwind.css.
+ *
+ * Se importa en src/App.tsx. Los colores fijos de las pantallas viejas estan
+ * en tecnopacs.tailwind.js.
+ *
+ * Documentacion: Documentacion/Mejoras-cambios-OHIF/Paleta-violeta/PALETA_VIOLETA.md
+ */
+html:root {
+  --highlight: 285 75% 75%; /* era 191 74% 63% */
+  --neutral: 285 15% 60%; /* era 213 22% 59% */
+  --neutral-light: 285 60% 85%; /* era 214 69% 81% */
+  --neutral-dark: 285 16% 21%; /* era 214 16% 21% */
+  --background: 280 55% 5%; /* era 236 62% 5% */
+  --card: 282 55% 10%; /* era 234 64% 10% */
+  --popover: 282 60% 15%; /* era 219 90% 15% */
+  --primary: 278 68% 62%; /* era 214 98% 60% */
+  --secondary: 278 50% 45%; /* era 214 66% 48% */
+  --secondary-foreground: 285 50% 85%; /* era 200 50% 84% */
+  --muted: 282 55% 10%; /* era 234 64% 10% */
+  --muted-foreground: 285 35% 72%; /* era 200 46% 65% */
+  --accent: 282 55% 24%; /* era 217 79% 24% */
+  --input: 282 45% 30%; /* era 236 52% 30% */
+  --ring: 278 68% 62%; /* era 214 98% 60% */
+}
+
+/*
+ * Panel de estudios y series (izquierda): tarjetas con fondo violeta translucido,
+ * borde lila fino y esquinas redondeadas. No cambia la disposicion.
+ * Se apunta a atributos fijos de OHIF (data-cy), no a clases de Tailwind.
+ */
+
+/* Tarjeta de serie (modo lista y modo miniaturas) */
+html [data-cy^="study-browser-thumbnail"] {
+  background: rgb(60 20 90 / 0.35);
+  border: 1px solid rgb(197 140 240 / 0.35);
+  border-radius: 10px;
+  margin-bottom: 6px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+html [data-cy^="study-browser-thumbnail"]:hover {
+  border-color: rgb(197 140 240 / 0.6);
+}
+/* El fondo interno de la activa (bg-popover) lo dejamos transparente: lo marca el borde */
+html [data-cy^="study-browser-thumbnail"] > div > div {
+  background: transparent;
+}
+/* La seleccionada: OHIF le pone bg-popover al contenedor interno solo si isActive
+   (Thumbnail.tsx, modo lista y miniaturas); ahi se ve borde fuerte y brillo */
+html [data-cy^="study-browser-thumbnail"]:has(> div > div.bg-popover) {
+  border-color: rgb(197 140 240 / 0.9);
+  box-shadow: 0 0 10px rgb(163 94 224 / 0.45);
+}
+
+/* Encabezado de cada estudio (fecha y modalidades): mismo borde, fondo apenas translucido */
+html [data-cy="studyBrowser-panel"] h3 > button {
+  background: rgb(60 20 90 / 0.25);
+  border: 1px solid rgb(197 140 240 / 0.3);
+  border-radius: 10px;
+}
+html [data-cy="studyBrowser-panel"] h3 > button:hover {
+  background: rgb(90 40 130 / 0.35);
+}
+
+/*
+ * Iconos SVG con el azul de OHIF escrito adentro del dibujo
+ * (platform/ui-next/src/components/Icons/Sources/*.tsx: LaunchArrow, LaunchInfo,
+ * Search, Show, Plus, CheckBox, LoadingSpinner, Status*, Layout, etc.).
+ * Se pisa POR EL COLOR, sin tocar los iconos: el fill/stroke de CSS le gana al
+ * atributo del SVG. La "i" ignora mayusculas (#348CFD = #348cfd).
+ * NO se incluyen los azules de IconColorLUT (#3378C8, #041C4A): son parte del dibujo.
+ */
+html svg [fill="#348CFD" i],   html svg [fill="#358CFD" i]   { fill: #a35ee0; }
+html svg [stroke="#348CFD" i], html svg [stroke="#358CFD" i] { stroke: #a35ee0; }
+html svg [fill="#5ACCE6" i]   { fill: #c58cf0; }
+html svg [stroke="#5ACCE6" i] { stroke: #c58cf0; }
+html svg [fill="#3A3F99" i]   { fill: #5a3a8f; }
+html svg [stroke="#3A3F99" i] { stroke: #5a3a8f; }
+html svg [fill="#263A71" i],   html svg [fill="#1A3F7E" i]   { fill: #4a2470; }
+html svg [stroke="#263A71" i], html svg [stroke="#1A3F7E" i] { stroke: #4a2470; }
+html svg [fill="#0944B3" i]   { fill: #6a2c9e; }
+html svg [stroke="#0944B3" i] { stroke: #6a2c9e; }
+html svg [fill="#7BB2CE" i]   { fill: #c3a3dc; }
+html svg [stroke="#7BB2CE" i] { stroke: #c3a3dc; }
+html svg [fill="#090C29" i],   html svg [fill="#0D0E24" i]   { fill: #1a0a26; }
+html svg [stroke="#090C29" i], html svg [stroke="#0D0E24" i] { stroke: #1a0a26; }
+
+/*
+ * Color fijo bg-[#222d44] (gris azulado) de platform/app/src/routes/WorkList/WorkList.tsx:
+ * botones de modo deshabilitados ("Microscopy", "Preclinical 4D", ...). Pasa a violeta grisaceo.
+ */
+html .bg-\[\#222d44\] {
+  background-color: #2e2238;
+}

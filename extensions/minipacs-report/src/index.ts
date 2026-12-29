@@ -2,6 +2,7 @@ import getPanelModule from './getPanelModule';
 import getCommandsModule from './getCommandsModule';
 import getSopClassHandlerModule from './getSopClassHandlerModule';
 import getViewportModule from './getViewportModule';
+import getCustomizationModule from './getCustomizationModule';
 import { prepararDictadoNavegador } from './services/DictadoNavegador';
 import { registro } from './services/registroVoz';
 import { ReportService } from './services/ReportService';
@@ -37,4 +38,6 @@ export default {
   getCommandsModule,
   getSopClassHandlerModule,
   getViewportModule,
+  // Personalizaciones de OHIF (nivel global): ventana "Acerca de RecaPACS"
+  getCustomizationModule,
 };
