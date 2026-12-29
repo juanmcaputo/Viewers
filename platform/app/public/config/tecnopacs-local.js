@@ -14,9 +14,9 @@ window.config = {
         'a',
         { href: '/', target: '_self', title: 'RecaPACS' },
         React.createElement('img', {
-          src: '/assets/minipacs/RecaPacs-logo-header.png',
-          alt: 'RecaPACS',
-          style: { height: '26px', width: 'auto', display: 'block' },
+          src: '/assets/minipacs/RecaPacs-logo-visualizador.png',
+          alt: 'RecaPACS - Visualizador de estudios',
+          style: { height: '34px', width: 'auto', display: 'block' },
         })
       );
     },
